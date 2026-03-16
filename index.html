@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>閩東語水果學習網</title>
+    <style>
+        :root {
+            --primary-color: #27ae60;
+            --bg-color: #f0f7f2;
+            --card-bg: #ffffff;
+        }
+        body {
+            font-family: "Microsoft JhengHei", sans-serif;
+            background-color: var(--bg-color);
+            margin: 0; padding: 20px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+        h1 { color: #2e7d32; margin-bottom: 10px; }
+        .status-bar { 
+            background: #fff; padding: 10px 20px; border-radius: 50px; 
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px;
+            color: #666; font-size: 14px;
+        }
+        .container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 20px; width: 100%; max-width: 1200px;
+        }
+        .card {
+            background: var(--card-bg);
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+            transition: all 0.2s ease;
+            cursor: pointer;
+            text-align: center;
+            border: 3px solid transparent;
+        }
+        .card:hover { transform: translateY(-5px); border-color: #95e1d3; }
+        .card.playing { border-color: var(--primary-color); background-color: #f0fff4; transform: scale(1.02); }
+        .img-container {
+            width: 100%; height: 200px;
+            background-color: #fff;
+            display: flex; align-items: center; justify-content: center;
+            padding: 15px; box-sizing: border-box;
+        }
+        .card img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        .card-content { padding: 15px; border-top: 1px solid #f9f9f9; }
+        .dialect-word { font-size: 30px; font-weight: bold; color: #2c3e50; }
+        .pinyin { font-size: 16px; color: var(--primary-color); margin: 5px 0; font-style: italic; }
+        .hint { font-size: 12px; color: #bdc3c7; }
+        .modal {
+            display: none; position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            justify-content: center; align-items: center; z-index: 1000;
+        }
+        .modal-content {
+            background: white; padding: 30px; border-radius: 25px;
+            max-width: 450px; width: 85%; text-align: center;
+        }
+        .modal-img { width: 100%; height: 200px; object-fit: contain; margin-bottom: 15px; }
+        .sentence-dialect { font-size: 32px; color: #27ae60; margin-bottom: 10px; font-weight: bold; }
+        .sentence-mandarin { font-size: 18px; color: #7f8c8d; margin-bottom: 20px; }
+        .close-btn { background: #555; color: white; border: none; padding: 10px 30px; border-radius: 50px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <h1>🍎 閩東語水果練習</h1>
+    <div class="status-bar" id="status-hint">🖱️ 首次進入請點擊任一處開始學習</div>
+
+    <div class="container" id="vocab-container"></div>
+
+    <div id="sentenceModal" class="modal">
+        <div class="modal-content">
+            <img id="modal-img" class="modal-img" src="">
+            <div id="modal-dialect" class="sentence-dialect"></div>
+            <div id="modal-mandarin" class="sentence-mandarin"></div>
+            <button class="close-btn" onclick="closeModal()">關閉學習</button>
+        </div>
+    </div>
+
+    <script>
+        let currentAudio = null;
+        let isLocked = false;
+        let currentCheckInterval = null;
+
+        const fruitList = [
+            { dialect: "西瓜", pinyin: "Să̤-guă", mandarin: "西瓜", img: "images/watermelon.jpg", audio: "audio/watermelon.mp3", s_dialect: "西瓜野甜水分野辣。", s_mandarin: "西瓜很甜水分很多。", s_img: "images/watermelon_s.jpg", s_audio: "audio/watermelon_s.m4a" },
+            { dialect: "芒果", pinyin: "Mòng-guō", mandarin: "芒果", img: "images/mango.jpg", audio: "audio/mango.mp3", s_dialect: "芒果野芳。", s_mandarin: "芒果很香。", s_img: "images/mango_s.jpg", s_audio: "audio/mango_s.mp3" },
+            { dialect: "香蕉", pinyin: "Hiòng-ciĕu", mandarin: "香蕉", img: "images/banana.jpg", audio: "audio/banana.mp3", s_dialect: "香蕉野甜野好食。", s_mandarin: "香蕉很甜很好吃。", s_img: "images/banana_s.jpg", s_audio: "audio/banana_s.m4a" },
+            { dialect: "葡萄", pinyin: "Bù-dò̤", mandarin: "葡萄", img: "images/grape.jpg", audio: "audio/grape.mp3", s_dialect: "葡萄是紫色的。", s_mandarin: "葡萄是紫色的。", s_img: "images/grape_s.jpg", s_audio: "audio/grape_s.m4a" },
+            { dialect: "鳳梨", pinyin: "Fung-lĭ", mandarin: "鳳梨", img: "images/pineapple.jpg", audio: "audio/pineapple.mp3", s_dialect: "我愛食鳳梨。", s_mandarin: "我愛吃鳳梨。", s_img: "images/pineapple_s.jpg", s_audio: "audio/pineapple_s.mp3" },
+            { dialect: "龍眼", pinyin: "Lṳ̀ng-ngāng", mandarin: "龍眼", img: "images/longan.jpg", audio: "audio/longan.mp3", s_dialect: "龍眼細細粒。", s_mandarin: "龍眼小小的。", s_img: "images/longan_s.jpg", s_audio: "audio/longan_s.mp3" },
+            { dialect: "蘋果", pinyin: "Bìng-guō", mandarin: "蘋果", img: "images/apple.jpg", audio: "audio/apple.mp3", s_dialect: "一粒蘋果。", s_mandarin: "一顆蘋果。", s_img: "images/apple_s.jpg", s_audio: "audio/apple_s.mp3" }
+        ];
+
+        const container = document.getElementById('vocab-container');
+        const statusHint = document.getElementById('status-hint');
+
+        fruitList.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.innerHTML = `
+                <div class="img-container"><img src="${item.img}" onerror="this.src='https://via.placeholder.com/300x200?text=Fruit'"></div>
+                <div class="card-content">
+                    <div class="dialect-word">${item.dialect}</div>
+                    <div class="pinyin">${item.pinyin}</div>
+                    <div class="hint">點擊看句子 👆</div>
+                </div>
+            `;
+
+            card.onmouseenter = () => {
+                if (isLocked) return;
+                stopAllAudio();
+                playWithSpeed(item.audio, card, 1.15);
+            };
+
+            card.onclick = () => {
+                stopAllAudio();
+                isLocked = true;
+                document.getElementById('modal-img').src = item.s_img;
+                document.getElementById('modal-dialect').innerText = item.s_dialect;
+                document.getElementById('modal-mandarin').innerText = item.s_mandarin;
+                document.getElementById('sentenceModal').style.display = 'flex';
+                playWithSpeed(item.s_audio, null, 1.05);
+            };
+
+            container.appendChild(card);
+        });
+
+        function stopAllAudio() {
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio.currentTime = 0;
+            }
+            if (currentCheckInterval) clearInterval(currentCheckInterval);
+            // 移除所有卡片的播放動畫
+            document.querySelectorAll('.card').forEach(c => c.classList.remove('playing'));
+        }
+
+        function playWithSpeed(src, card, speed) {
+            isLocked = true;
+            if (card) card.classList.add('playing');
+            statusHint.innerText = "🔊 正在朗讀...";
+
+            currentAudio = new Audio(src);
+            currentAudio.playbackRate = speed;
+
+            // 重要：確保音訊元數據載入後再處理時間
+            currentAudio.addEventListener('loadedmetadata', () => {
+                currentCheckInterval = setInterval(() => {
+                    // 如果快播完了 (0.3秒前) 或發生異常導致沒在播，就解鎖
+                    if (currentAudio.duration && (currentAudio.duration - currentAudio.currentTime < 0.3)) {
+                        unlock(card);
+                    }
+                }, 100);
+            });
+
+            // 備用計畫：如果載入失敗或被瀏覽器擋下，3秒後強行解鎖以免網頁壞掉
+            const backupUnlock = setTimeout(() => {
+                if (isLocked && !card) unlock(null); // 針對 Modal 的解鎖
+                if (isLocked && card && !currentAudio.playing) unlock(card);
+            }, 3000);
+
+            currentAudio.play().catch(e => {
+                console.log("播放被瀏覽器攔截，請先點擊網頁任何地方");
+                statusHint.innerText = "⚠️ 請點擊畫面任意處以啟用聲音";
+                unlock(card);
+            });
+
+            currentAudio.onended = () => {
+                clearTimeout(backupUnlock);
+                unlock(card);
+            };
+        }
+
+        function unlock(card) {
+            if (currentCheckInterval) clearInterval(currentCheckInterval);
+            isLocked = false;
+            if (card) card.classList.remove('playing');
+            statusHint.innerText = "🖱️ 滑鼠移到圖片聽發音";
+        }
+
+        function closeModal() {
+            document.getElementById('sentenceModal').style.display = 'none';
+            stopAllAudio();
+            isLocked = false;
+        }
+
+        window.onclick = (event) => { 
+            if (event.target.id == 'sentenceModal') closeModal();
+            // 使用者點擊網頁後，嘗試解鎖瀏覽器音訊限制
+            if (statusHint.innerText.includes("請點擊")) {
+                statusHint.innerText = "🖱️ 滑鼠移到圖片聽發音";
+            }
+        }
+    </script>
+</body>
+</html>
